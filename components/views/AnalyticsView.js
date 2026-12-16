@@ -22,6 +22,7 @@ import {
   FileText,
   BookOpen,
   X,
+  Activity,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -56,9 +57,18 @@ export default function AnalyticsView({ initialTab, initialIndexType, navigate }
   const [indexType, setIndexType] = useState(initialIndexType || "blogs"); // "blogs" | "kb"
   const [indexPage, setIndexPage] = useState(1);
   const [indexLimit, setIndexLimit] = useState(25);
+  const [monitorSearch, setMonitorSearch] = useState("");
+  const [monitorType, setMonitorType] = useState("all");
+  const [monitorSource, setMonitorSource] = useState("all");
+  const [monitorPage, setMonitorPage] = useState(1);
+  const [monitorLimit, setMonitorLimit] = useState(25);
   const { data, error } = useSWR("/api/analytics?range=" + range, fetcher);
   const { data: indexData, isLoading: indexLoading } = useSWR(
     tab === "indexing" ? `/api/indexing?type=${indexType}` : null,
+    fetcher,
+  );
+  const { data: monitorData, isLoading: monitorLoading } = useSWR(
+    tab === "monitor" ? `/api/page-monitor?range=${range}` : null,
     fetcher,
   );
 
@@ -151,14 +161,18 @@ export default function AnalyticsView({ initialTab, initialIndexType, navigate }
               ? indexType === "kb"
                 ? "Knowledge Base Indexing"
                 : "Blogs Google Indexing"
-              : "Analytics"}
+              : tab === "monitor"
+                ? "All Pages Monitor (GA4 + GSC + Clarity)"
+                : "Analytics"}
           </h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             {tab === "indexing"
               ? indexType === "kb"
                 ? "Live crawl and indexation status of Knowledge Base guides via Google Search Console."
                 : "Live crawl and indexation status of published blogs via Google Search Console."
-              : `Content performance across the last ${range} days.`}
+              : tab === "monitor"
+                ? `Unified page-level monitoring across Google Analytics 4, Google Search Console, and Microsoft Clarity (${range} days).`
+                : `Content performance across the last ${range} days.`}
           </p>
         </div>
         <Tabs value={tab} onValueChange={setTab}>
@@ -178,6 +192,13 @@ export default function AnalyticsView({ initialTab, initialIndexType, navigate }
             >
               <Globe className="h-3.5 w-3.5 text-violet-500" />
               Google Indexing
+            </TabsTrigger>
+            <TabsTrigger
+              value="monitor"
+              className="text-xs px-3 flex items-center gap-1.5"
+            >
+              <Activity className="h-3.5 w-3.5 text-emerald-500" />
+              Page Monitor
             </TabsTrigger>
           </TabsList>
         </Tabs>
@@ -822,6 +843,408 @@ export default function AnalyticsView({ initialTab, initialIndexType, navigate }
                 );
               })()
               )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Page Monitor Tab (GA4 + GSC + Clarity) */}
+      {tab === "monitor" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <Card className="border-border/70">
+              <CardContent className="p-4 flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-0 text-[10px] font-semibold">
+                      GA4
+                    </Badge>
+                    <span className="text-xs font-semibold">Google Analytics 4</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1.5">
+                    Views, Active Users, Engagement Time &amp; Lead Conversions
+                  </p>
+                  <p className="text-[11px] font-medium mt-1">
+                    {monitorData?.sources?.ga4?.connected ? (
+                      <span className="text-emerald-600 dark:text-emerald-400">
+                        ● Connected ({fmtNum(monitorData?.sources?.ga4?.pagesCount || 0)} pages)
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Connecting...</span>
+                    )}
+                  </p>
+                </div>
+                <TrendingUp className="h-5 w-5 text-amber-500 shrink-0" />
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/70">
+              <CardContent className="p-4 flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Badge className="bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border-0 text-[10px] font-semibold">
+                      GSC
+                    </Badge>
+                    <span className="text-xs font-semibold">Google Search Console</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1.5">
+                    Search Clicks, Impressions, CTR% &amp; Avg Ranking Position
+                  </p>
+                  <p className="text-[11px] font-medium mt-1">
+                    {monitorData?.sources?.gsc?.connected ? (
+                      <span className="text-emerald-600 dark:text-emerald-400">
+                        ● Connected ({fmtNum(monitorData?.sources?.gsc?.pagesCount || 0)} pages)
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Connecting...</span>
+                    )}
+                  </p>
+                </div>
+                <Search className="h-5 w-5 text-blue-500 shrink-0" />
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/70">
+              <CardContent className="p-4 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Badge className="bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border-0 text-[10px] font-semibold">
+                      Clarity
+                    </Badge>
+                    <span className="text-xs font-semibold">Microsoft Clarity</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1.5">
+                    Rage Clicks, Dead Clicks, Heatmaps &amp; Session Recordings
+                  </p>
+                  <div className="flex items-center gap-2 mt-1">
+                    {monitorData?.sources?.clarity?.connected ? (
+                      <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                        ● API Connected (Dead: {fmtNum(monitorData?.sources?.clarity?.totals?.deadClicks || 0)}, Rage: {fmtNum(monitorData?.sources?.clarity?.totals?.rageClicks || 0)})
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-medium text-purple-600 dark:text-purple-400">
+                        ● Direct Link Mode (Add CLARITY_API_TOKEN for inline UX counts)
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {monitorData?.sources?.clarity?.dashboardUrl && (
+                  <a
+                    href={monitorData.sources.clarity.dashboardUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[11px] text-purple-600 dark:text-purple-400 hover:underline font-medium shrink-0 inline-flex items-center gap-1"
+                  >
+                    Open <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card className="border-border/80">
+            <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border/50">
+              <div>
+                <CardTitle className="text-sm font-semibold">
+                  All Pages Performance ({fmtNum(monitorData?.summary?.totalPages || 0)} pages)
+                </CardTitle>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Every column clearly shows its data provider badge: [GA4], [GSC], or [Clarity].
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-56">
+                  <Search className="h-3.5 w-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
+                  <Input
+                    value={monitorSearch}
+                    onChange={(e) => {
+                      setMonitorSearch(e.target.value);
+                      setMonitorPage(1);
+                    }}
+                    placeholder="Filter by page path..."
+                    className="h-8 pl-8 pr-7 text-xs bg-muted/30"
+                  />
+                  {monitorSearch && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMonitorSearch("");
+                        setMonitorPage(1);
+                      }}
+                      className="absolute right-2 top-2 text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                <Select
+                  value={monitorType}
+                  onValueChange={(v) => {
+                    setMonitorType(v);
+                    setMonitorPage(1);
+                  }}
+                >
+                  <SelectTrigger className="w-[140px] h-8 text-xs bg-muted/30">
+                    <SelectValue placeholder="Page Type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Types</SelectItem>
+                    <SelectItem value="Landing">Landing</SelectItem>
+                    <SelectItem value="Blog">Blogs</SelectItem>
+                    <SelectItem value="Knowledge Base">Knowledge Base</SelectItem>
+                    <SelectItem value="Feature">Features</SelectItem>
+                    <SelectItem value="Industry">Industries</SelectItem>
+                    <SelectItem value="App / Other">App / Other</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={monitorSource}
+                  onValueChange={(v) => {
+                    setMonitorSource(v);
+                    setMonitorPage(1);
+                  }}
+                >
+                  <SelectTrigger className="w-[130px] h-8 text-xs bg-muted/30">
+                    <SelectValue placeholder="Source" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Sources</SelectItem>
+                    <SelectItem value="GA4">Has GA4</SelectItem>
+                    <SelectItem value="GSC">Has GSC</SelectItem>
+                    <SelectItem value="BOTH">Both GA4 &amp; GSC</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardHeader>
+
+            <CardContent className="p-0">
+              {monitorLoading ? (
+                <div className="p-6 space-y-3">
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <Skeleton key={i} className="h-11 w-full rounded-lg" />
+                  ))}
+                </div>
+              ) : (() => {
+                const rawPages = monitorData?.pages || [];
+                const filtered = rawPages.filter((p) => {
+                  const q = monitorSearch.trim().toLowerCase();
+                  if (q && !p.path.toLowerCase().includes(q)) return false;
+                  if (monitorType !== "all" && p.type !== monitorType) return false;
+                  if (monitorSource === "GA4" && !p.ga4) return false;
+                  if (monitorSource === "GSC" && !p.gsc) return false;
+                  if (monitorSource === "BOTH" && (!p.ga4 || !p.gsc)) return false;
+                  return true;
+                });
+
+                const total = filtered.length;
+                const totalPagesCount = Math.max(1, Math.ceil(total / monitorLimit));
+                const validPage = Math.min(monitorPage, totalPagesCount);
+                const slice = filtered.slice(
+                  (validPage - 1) * monitorLimit,
+                  validPage * monitorLimit,
+                );
+
+                if (total === 0) {
+                  return (
+                    <div className="p-8">
+                      <EmptyState
+                        icon={Activity}
+                        title="No matching pages found"
+                        description="Try clearing your search or changing the page type filter."
+                      />
+                    </div>
+                  );
+                }
+
+                return (
+                  <div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead className="bg-muted/40 border-b border-border/60 text-muted-foreground">
+                          <tr>
+                            <th className="text-left font-semibold px-4 py-2.5">Page Path &amp; Type</th>
+                            <th className="text-right font-semibold px-3 py-2.5">
+                              Views / Users{" "}
+                              <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 text-[9px]">
+                                GA4
+                              </span>
+                            </th>
+                            <th className="text-right font-semibold px-3 py-2.5">
+                              Avg Time / Leads{" "}
+                              <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 text-[9px]">
+                                GA4
+                              </span>
+                            </th>
+                            <th className="text-right font-semibold px-3 py-2.5">
+                              Clicks / Impr{" "}
+                              <span className="ml-1 px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 text-[9px]">
+                                GSC
+                              </span>
+                            </th>
+                            <th className="text-right font-semibold px-3 py-2.5">
+                              CTR / Pos{" "}
+                              <span className="ml-1 px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 text-[9px]">
+                                GSC
+                              </span>
+                            </th>
+                            <th className="text-center font-semibold px-3 py-2.5">
+                              UX / Heatmap{" "}
+                              <span className="ml-1 px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 text-[9px]">
+                                Clarity
+                              </span>
+                            </th>
+                            <th className="text-left font-semibold px-4 py-2.5">Active Sources</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/50">
+                          {slice.map((item) => (
+                            <tr key={item.path} className="hover:bg-muted/20 transition-colors">
+                              <td className="px-4 py-2.5 max-w-[300px]">
+                                <a
+                                  href={item.fullUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-mono text-[11px] font-medium text-primary hover:underline truncate block"
+                                  title={item.fullUrl}
+                                >
+                                  {item.path}
+                                </a>
+                                <span className="inline-block mt-1 text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
+                                  {item.type}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2.5 text-right tabular-nums">
+                                {item.ga4 ? (
+                                  <div>
+                                    <div className="font-semibold">{fmtNum(item.ga4.views)}</div>
+                                    <div className="text-[10px] text-muted-foreground">
+                                      {fmtNum(item.ga4.users)} users
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-right tabular-nums">
+                                {item.ga4 ? (
+                                  <div>
+                                    <div className="font-medium">
+                                      {item.ga4.avgEngagementSec >= 60
+                                        ? `${Math.round(item.ga4.avgEngagementSec / 60)}m`
+                                        : `${item.ga4.avgEngagementSec}s`}
+                                    </div>
+                                    <div className="text-[10px] text-muted-foreground">
+                                      {item.ga4.conversions > 0 ? (
+                                        <span className="text-emerald-600 font-semibold">
+                                          {item.ga4.conversions} leads
+                                        </span>
+                                      ) : (
+                                        `${fmtNum(item.ga4.events)} ev`
+                                      )}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-right tabular-nums">
+                                {item.gsc ? (
+                                  <div>
+                                    <div className="font-semibold text-blue-600 dark:text-blue-400">
+                                      {fmtNum(item.gsc.clicks)}
+                                    </div>
+                                    <div className="text-[10px] text-muted-foreground">
+                                      {fmtNum(item.gsc.impressions)} impr
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-right tabular-nums">
+                                {item.gsc ? (
+                                  <div>
+                                    <div className="font-medium">{item.gsc.ctr}%</div>
+                                    <div className="text-[10px] text-muted-foreground">
+                                      #{item.gsc.position}
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-center">
+                                {item.clarity ? (
+                                  <div className="text-[10px] space-y-0.5">
+                                    <div>
+                                      Rage: <strong>{item.clarity.rageClicks}</strong> • Dead:{" "}
+                                      <strong>{item.clarity.deadClicks}</strong>
+                                    </div>
+                                    <a
+                                      href={monitorData?.sources?.clarity?.dashboardUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-purple-600 dark:text-purple-400 hover:underline inline-flex items-center gap-0.5"
+                                    >
+                                      Replay <ExternalLink className="h-2.5 w-2.5" />
+                                    </a>
+                                  </div>
+                                ) : (
+                                  <a
+                                    href={monitorData?.sources?.clarity?.dashboardUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded bg-purple-50 hover:bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 text-[10px] font-medium"
+                                  >
+                                    Heatmap <ExternalLink className="h-2.5 w-2.5" />
+                                  </a>
+                                )}
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <div className="flex flex-wrap gap-1">
+                                  {item.ga4 && (
+                                    <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 text-[10px] font-semibold">
+                                      GA4
+                                    </span>
+                                  )}
+                                  {item.gsc && (
+                                    <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 text-[10px] font-semibold">
+                                      GSC
+                                    </span>
+                                  )}
+                                  {item.clarity && (
+                                    <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 text-[10px] font-semibold">
+                                      Clarity
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {total > 0 && (
+                      <div className="p-3 border-t border-border/60 bg-muted/10">
+                        <Pagination
+                          page={validPage}
+                          pages={totalPagesCount}
+                          total={total}
+                          limit={monitorLimit}
+                          onPage={setMonitorPage}
+                          onLimitChange={(newLimit) => {
+                            setMonitorLimit(newLimit);
+                            setMonitorPage(1);
+                          }}
+                          pageSizeOptions={[10, 25, 50, 100]}
+                          itemName="pages"
+                        />
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </CardContent>
           </Card>
         </div>
