@@ -21,6 +21,7 @@ import {
   getGoogleAnalytics,
   getSearchConsoleKeywords,
   getGoogleIndexing,
+  getPageMonitorReport,
 } from "../../../lib/google-analytics";
 import { deleteAsset, uploadBuffer } from "../../../lib/cloudinary";
 import {
@@ -205,7 +206,7 @@ function forbidden(msg) {
 
 function readPermission(route, method, path) {
   if (method !== "GET") return null;
-  if (route === "/stats" || route === "/analytics") return "analytics.view";
+  if (route === "/stats" || route === "/analytics" || route === "/page-monitor") return "analytics.view";
   if (route === "/blogs" || (path[0] === "blogs" && path.length === 2))
     return "blogs.view";
   if (route === "/media" || (path[0] === "media" && path.length === 2))
@@ -1377,14 +1378,33 @@ async function handleRoute(request, { params }) {
         lines.push("");
       }
 
-      // Fetch published Knowledge Base guides
+      // Fetch published Knowledge Base guides (sorted in JS to avoid MongoDB 32MB in-memory sort limit)
       try {
         const kbArticles = await db
           .collection("kb_articles")
-          .find({ status: "published" })
-          .sort({ order: 1, publishedAt: -1 })
-          .limit(200)
+          .find(
+            { status: "published" },
+            {
+              projection: {
+                title: 1,
+                slug: 1,
+                categorySlug: 1,
+                overview: 1,
+                seo: 1,
+                country: 1,
+                order: 1,
+                publishedAt: 1,
+              },
+            },
+          )
           .toArray();
+        kbArticles.sort(
+          (a, b) =>
+            (a.order ?? 999) - (b.order ?? 999) ||
+            new Date(b.publishedAt || 0).getTime() -
+              new Date(a.publishedAt || 0).getTime(),
+        );
+        if (kbArticles.length > 200) kbArticles.length = 200;
 
         if (kbArticles.length > 0) {
           lines.push("## Knowledge Base & User Documentation", "");
@@ -3777,6 +3797,21 @@ async function handleRoute(request, { params }) {
     }
 
     // ---------- ANALYTICS ----------
+    // ---------- PAGE MONITOR (GA4 + GSC + CLARITY) ----------
+    if (route === "/page-monitor" && method === "GET") {
+      try {
+        const sp = new URL(request.url).searchParams;
+        const n = Math.min(365, Math.max(7, parseInt(sp.get("range") || "30", 10)));
+        const report = clean(await getPageMonitorReport(n));
+        return handleCORS(NextResponse.json(report), request);
+      } catch (error) {
+        return handleCORS(
+          NextResponse.json({ error: error.message || "Failed to load page monitor" }, { status: 500 }),
+          request,
+        );
+      }
+    }
+
     if (route === "/analytics" && method === "GET") {
       const sp = new URL(request.url).searchParams;
       const ranges = { 7: 7, 30: 30, 90: 90, 180: 180, 365: 365 };

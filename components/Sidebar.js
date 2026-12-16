@@ -30,6 +30,7 @@ import {
   BookOpen,
   FolderOpen,
   PlusCircle,
+  Activity,
 } from "lucide-react";
 
 import {
@@ -235,6 +236,15 @@ export const NAV = [
         perm: "analytics.view",
         params: {
           tab: "indexing",
+        },
+      },
+      {
+        key: "analytics",
+        label: "Page Monitor",
+        icon: Activity,
+        perm: "analytics.view",
+        params: {
+          tab: "monitor",
         },
       },
     ],
