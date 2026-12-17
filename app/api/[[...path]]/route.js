@@ -22,6 +22,8 @@ import {
   getSearchConsoleKeywords,
   getGoogleIndexing,
   getPageMonitorReport,
+  getLiveContentMetrics,
+  resolveContentMetrics,
 } from "../../../lib/google-analytics";
 import { deleteAsset, uploadBuffer } from "../../../lib/cloudinary";
 import {
@@ -1904,17 +1906,63 @@ async function handleRoute(request, { params }) {
               translations: 0,
             };
 
-      const [total, items] = await Promise.all([
-        db.collection("blogs").countDocuments(filter),
-        db
+      const applyLiveMetricsToBlog = (blog, liveMetrics) => {
+        if (!blog || !liveMetrics?.connected || !blog.slug) return blog;
+        const c = (blog.country || "").trim().toLowerCase();
+        const candidates = [`/blogs/${blog.slug}`];
+        if (c && c !== "all" && c !== "global" && c !== "in") {
+          candidates.push(`/${c}/blogs/${blog.slug}`);
+        }
+        const m = resolveContentMetrics(liveMetrics, candidates);
+        if (!m) return blog;
+        return {
+          ...blog,
+          analytics: {
+            ...(blog.analytics || {}),
+            views: m.views,
+            organic: m.organic,
+          },
+        };
+      };
+
+      const sortKey = sp.get("sort");
+      const liveMetrics = isCalendar ? null : await getLiveContentMetrics(90);
+
+      let total = 0;
+      let items = [];
+      if (!isCalendar && sortKey === "views" && liveMetrics?.connected) {
+        const allMatching = await db
           .collection("blogs")
           .find(filter)
           .project(projection)
-          .sort(sort)
-          .skip((page - 1) * limit)
-          .limit(limit)
-          .toArray(),
-      ]);
+          .toArray();
+        total = allMatching.length;
+        const enriched = allMatching.map((b) =>
+          applyLiveMetricsToBlog(b, liveMetrics),
+        );
+        enriched.sort(
+          (a, b) =>
+            (b.analytics?.views || 0) - (a.analytics?.views || 0) ||
+            (b.analytics?.organic || 0) - (a.analytics?.organic || 0),
+        );
+        items = enriched.slice((page - 1) * limit, page * limit);
+      } else {
+        const [docTotal, docItems] = await Promise.all([
+          db.collection("blogs").countDocuments(filter),
+          db
+            .collection("blogs")
+            .find(filter)
+            .project(projection)
+            .sort(sort)
+            .skip((page - 1) * limit)
+            .limit(limit)
+            .toArray(),
+        ]);
+        total = docTotal;
+        items = liveMetrics?.connected
+          ? docItems.map((b) => applyLiveMetricsToBlog(b, liveMetrics))
+          : docItems;
+      }
       const counts = {
         all: 0,
         draft: 0,
@@ -2312,6 +2360,22 @@ async function handleRoute(request, { params }) {
             NextResponse.json({ error: "Blog not found" }, { status: 404 }),
           );
         const cleaned = clean(blog);
+        const liveMetrics = await getLiveContentMetrics(90);
+        if (liveMetrics?.connected && cleaned?.slug) {
+          const c = (cleaned.country || "").trim().toLowerCase();
+          const candidates = [`/blogs/${cleaned.slug}`];
+          if (c && c !== "all" && c !== "global" && c !== "in") {
+            candidates.push(`/${c}/blogs/${cleaned.slug}`);
+          }
+          const m = resolveContentMetrics(liveMetrics, candidates);
+          if (m) {
+            cleaned.analytics = {
+              ...(cleaned.analytics || {}),
+              views: m.views,
+              organic: m.organic,
+            };
+          }
+        }
         if (singleBlogCache.size >= MAX_BLOG_CACHE_ITEMS) {
           const oldestKey = singleBlogCache.keys().next().value;
           if (oldestKey) singleBlogCache.delete(oldestKey);
