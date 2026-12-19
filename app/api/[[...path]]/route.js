@@ -1088,6 +1088,7 @@ async function handleRoute(request, { params }) {
       const slugOrId = decodeURIComponent(path[2]);
       const sp = new URL(request.url).searchParams;
       const reqLang = (sp.get("lang") || "en").toLowerCase().trim();
+      const includeAllTranslations = sp.get("allTranslations") === "true";
 
       // Lean projection: avoids downloading 350KB+ of unused translations on every hit
       const projection = {
@@ -1131,10 +1132,12 @@ async function handleRoute(request, { params }) {
         );
       }
 
-      // Increment view count asynchronously
-      db.collection("blogs")
-        .updateOne({ id: blog.id }, { $inc: { "analytics.views": 1 } })
-        .catch((err) => console.error("Error incrementing view count:", err));
+      // Increment view count asynchronously (skip background translation prefetches)
+      if (!includeAllTranslations) {
+        db.collection("blogs")
+          .updateOne({ id: blog.id }, { $inc: { "analytics.views": 1 } })
+          .catch((err) => console.error("Error incrementing view count:", err));
+      }
 
       // Fetch related published articles
       const relatedRaw = await db
@@ -1174,6 +1177,22 @@ async function handleRoute(request, { params }) {
       });
 
       const cleanedBlog = clean(blog);
+      if (
+        !includeAllTranslations &&
+        cleanedBlog.translations &&
+        typeof cleanedBlog.translations === "object"
+      ) {
+        const leanTranslations = {};
+        for (const [langCode, tVal] of Object.entries(cleanedBlog.translations)) {
+          if (!tVal || typeof tVal !== "object") continue;
+          if (langCode.toLowerCase() === reqLang && reqLang !== "en") {
+            leanTranslations[langCode] = tVal;
+          } else if (tVal.title || tVal.contentHtml) {
+            leanTranslations[langCode] = { title: tVal.title || "" };
+          }
+        }
+        cleanedBlog.translations = leanTranslations;
+      }
       const words =
         cleanedBlog.wordCount ||
         (cleanedBlog.contentHtml
